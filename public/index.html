@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="uk"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Повітряні загрози — карта</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--bg:#0e0e14;--card:#1a1a24;--tx:#ececf4;--mu:#9a9ab0;--d:#ff9f1c;--m:#ff3b5c;--k:#b57cff}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:14px system-ui,sans-serif}
+#app{display:grid;grid-template-rows:auto 1fr 38vh;height:100%}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 10px;padding-top:max(8px,env(safe-area-inset-top))}
+h1{font-size:16px;margin:0 auto 0 0;font-weight:600}
+.chip{border:1px solid #333;background:var(--card);color:var(--tx);border-radius:16px;padding:6px 12px;cursor:pointer}
+.chip.off{opacity:.35}select{background:var(--card);color:var(--tx);border:1px solid #333;border-radius:8px;padding:6px}
+#map{width:100%;height:100%}
+#list{overflow:auto;padding:6px 10px;border-top:1px solid #222}
+.it{display:flex;gap:10px;padding:8px 4px;border-bottom:1px solid #1d1d28;cursor:pointer}
+.sw{width:10px;border-radius:3px;flex:none}.it b{font-weight:600}.mu{color:var(--mu);font-size:12px}
+#warn{padding:6px 10px;font-size:12px;color:var(--mu);background:#14141c}
+#demo{display:none;background:#5a1d2a;padding:6px 10px;font-size:12px}
+.dot{display:flex;align-items:center;justify-content:center;border-radius:50%;background:#14141c;border:2px solid var(--c);width:34px;height:34px;position:relative;opacity:var(--o)}.dot.approx{border-style:dashed}.cn{position:absolute;right:-7px;top:-7px;background:var(--c);color:#000;border-radius:8px;font-size:11px;padding:0 4px;font-weight:600}
+.dot.new::after{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid var(--c);animation:p 1.6s infinite}
+@keyframes p{to{transform:scale(3);opacity:0}}
+@media(min-width:800px){#app{grid-template-columns:1fr 340px;grid-template-rows:auto 1fr auto}
+header,#warn,#demo{grid-column:1/3}#list{grid-column:2;grid-row:3/2;border-left:1px solid #222;border-top:0}
+#map{grid-column:1;grid-row:3/2}}
+</style></head><body><div id="app">
+<header><h1>Повітряні загрози</h1>
+<button class="chip" data-t="drone" style="border-color:var(--d)">Дрони</button>
+<button class="chip" data-t="missile" style="border-color:var(--m)">Ракети</button>
+<button class="chip" data-t="kab" style="border-color:var(--k)">КАБи</button>
+<button class="chip" data-t="fpv" style="border-color:#2ec4b6">FPV</button>
+<select id="age"><option value="15">15 хв</option><option value="30">30 хв</option><option value="60" selected>1 год</option><option value="90">1,5 год</option></select></header>
+<div id="demo">Немає зв'язку з сервером — показано ДЕМО-дані.</div>
+<div id="map"></div><div id="list"></div>
+<div id="warn">Неофіційні дані з відкритих каналів, можливі помилки. Не замінює офіційні сповіщення про тривогу. Інформація про влучання не показується.</div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const COL={drone:'#ff9f1c',missile:'#ff3b5c',kab:'#b57cff',fpv:'#2ec4b6'},NAME={drone:'Шахед/БпЛА',missile:'Ракета',kab:'КАБ',fpv:'FPV'};
+const ICON={drone:'<path d="M12 2L21 20L12 16L3 20Z"/>',missile:'<path d="M12 2C14 5 14.5 9 14.5 13V17L18 21L14.5 20L12 22L9.5 20L6 21L9.5 17V13C9.5 9 10 5 12 2Z"/>',kab:'<path d="M12 3C16 3 18 8 18 13C18 16 15.5 18 12 18C8.5 18 6 16 6 13C6 8 8 3 12 3ZM9 18L8 22H16L15 18Z"/>',fpv:'<circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="18" r="3"/><rect x="9" y="9" width="6" height="6"/><path d="M7 7L17 17M17 7L7 17" stroke-width="1.5"/>'};
+const map=L.map('map',{zoomControl:false}).setView([48.9,31.3],6);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{attribution:'© OpenStreetMap, © CARTO',maxZoom:18}).addTo(map);
+const layer=L.layerGroup().addTo(map);
+const on={drone:1,missile:1,kab:1,fpv:1};let data=[],demo=false;
+const $=s=>document.querySelector(s);
+const ago=t=>{const m=Math.round((Date.now()-t)/60000);return m<1?'щойно':m+' хв тому'};
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function demoData(){const n=Date.now(),P=[['Харків',49.99,36.23],['Київщина',50.05,30.3],['Одеса',46.48,30.73],['Суми',50.91,34.8],['Дніпро',48.46,35.05],['Львів',49.84,24.03]];
+return P.map((p,i)=>({id:'d'+i,t:n-i*7*60000,precise:i%2==0,type:['drone','missile','kab','fpv'][i%4],count:i+2,place:p[0],lat:p[1],lon:p[2],text:'Демо-повідомлення',src:'demo',link:'#'}))}
+async function load(){try{const r=await fetch('api/events');if(!r.ok)throw 0;data=await r.json();demo=false}catch{data=demoData();demo=true}
+$('#demo').style.display=demo?'block':'none';render()}
+function render(){const lim=+$('#age').value*60000,now=Date.now();
+const v=data.filter(e=>on[e.type]&&now-e.t<lim);layer.clearLayers();$('#list').innerHTML='';
+v.forEach(e=>{const f=1-(now-e.t)/lim*.7,s=34;
+const ic=L.divIcon({className:'',iconSize:[s,s],html:`<span class="dot ${now-e.t<600000?'new':''}${e.precise?'':' approx'}" style="--c:${COL[e.type]};--o:${f.toFixed(2)}"><svg viewBox="0 0 24 24" width="20" height="20" fill="${COL[e.type]}" stroke="${COL[e.type]}">${ICON[e.type]}</svg>${e.count>1?'<b class="cn">'+e.count+'</b>':''}</span>`});
+const pop=`<b>${NAME[e.type]}${e.count>1?' ×'+e.count:''}</b> — ${esc(e.place)}<br>${ago(e.t)} · ${e.precise?'точне місце':'приблизно'}<br><small>${esc(e.text)}</small><br><a href="${e.link}" target="_blank" rel="noopener">джерело: ${esc(e.src)}</a>`;
+L.marker([e.lat,e.lon],{icon:ic}).bindPopup(pop).addTo(layer);
+const d=document.createElement('div');d.className='it';
+d.innerHTML=`<div class="sw" style="background:${COL[e.type]}"></div><div><b>${NAME[e.type]}${e.count>1?' ×'+e.count:''} · ${esc(e.place)}</b><div class="mu">${ago(e.t)} · ${esc(e.src)}</div></div>`;
+d.onclick=()=>map.flyTo([e.lat,e.lon],e.precise?13:8);$('#list').appendChild(d)});
+if(!v.length)$('#list').innerHTML='<div class="mu" style="padding:12px">Активних повідомлень немає.</div>'}
+document.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{on[b.dataset.t]^=1;b.classList.toggle('off',!on[b.dataset.t]);render()});
+$('#age').onchange=render;load();setInterval(load,10000);
+</script></body></html>
