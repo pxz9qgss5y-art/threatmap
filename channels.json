@@ -1,5 +1,6 @@
 {
-  "channels": ["https://t.me/ShoKudaNik", "https://t.me/ukraine_3CY_HUB", "https://t.me/ny_i_dnipro"],
-  "pollSeconds": 25,
-  "ttlMinutes": 90
+  "channels": ["ShoKudaNik", "warningNK", "huevuy_mn"],
+  "pollSeconds": 2,
+  "ttlMinutes": 120,
+  "defaultType": "fpv"
 }
